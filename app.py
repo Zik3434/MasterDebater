@@ -635,19 +635,32 @@ def render_cx() -> None:
 def render_speech(full: bool) -> None:
     flow = store.round_to_flow(rnd)
     mine = [s.name for s in fmt.speeches_for(side)]
-    suggested = next_speech(flow, side)
+    suggested = next_speech(store.flow_for_next_speech(rnd), side)
 
     top1, top2, top3 = st.columns([1, 2, 1])
     with top1:
         speech = st.selectbox("Speech", mine, index=mine.index(suggested) if suggested in mine else 0)
         sp = fmt.speech(speech)
-        st.caption(f"{sp.minutes:g} min ≈ {int(sp.minutes * wpm)} words")
+        split = store.is_split_1nc(fmt.key, speech)
+        if split:
+            # You read your NC as written; only the answers to their case are written here.
+            minutes, nc_minutes = store.nc_answer_minutes(mats, wpm, sp.minutes)
+            if nc_minutes is None:
+                st.caption(f"Case answers only · {store.fmt_minutes(minutes)} ≈ {int(minutes * wpm)} words "
+                           f"(no Neg case loaded, so a {store.fmt_minutes(store.ASSUMED_NC_MINUTES)} NC is assumed)")
+            else:
+                st.caption(f"Case answers only · {store.fmt_minutes(minutes)} ≈ {int(minutes * wpm)} words, "
+                           f"after your {store.fmt_minutes(nc_minutes)} NC")
+        else:
+            minutes = sp.minutes
+            st.caption(f"{sp.minutes:g} min ≈ {int(sp.minutes * wpm)} words")
     with top2:
         extra = st.text_input("Instructions (optional)", placeholder="e.g. collapse to framework + C1, kick theory")
     with top3:
         st.write("")
         st.write("")
-        go = st.button(f"Write my {speech}", type="primary", width="stretch")
+        go = st.button(f"Write my {speech} case answers" if split else f"Write my {speech}",
+                       type="primary", width="stretch")
 
     if flow.is_empty() and speech not in (fmt.order()[0], fmt.order()[1]):
         st.warning("The flow is empty. Fill in the Flow tab first, or the speech will have nothing to answer.")
@@ -671,11 +684,13 @@ def render_speech(full: bool) -> None:
                     flow, side, speech, bundle_materials(materials_pairs), wpm=wpm,
                     extra_instructions=extra, on_text=on_text, round_context=store.round_context(rnd),
                     resolution=mats.get("resolution", ""), judge=rnd.get("judge", ""),
+                    minutes=minutes, part_note=(cc.NC_ANSWERS_NOTE if split else ""),
                 )
             box.empty()
             entry = {
                 "speech": res.speech.name, "side": side, "text": res.text, "notes": res.notes,
                 "words": res.word_count, "target": res.word_target,
+                "part": "case answers" if split else "", "minutes": minutes,
                 "at": datetime.now().isoformat(timespec="minutes"),
                 "model": res.model, "fallback": res.served_by_fallback,
             }
@@ -696,7 +711,8 @@ def render_speech(full: bool) -> None:
     if not rnd["speeches"]:
         st.info("Your speech will appear here. Flow the round, then click Write.")
     for n, spch in enumerate(rnd["speeches"]):
-        title = f"{spch['speech']} — {spch['words']} words (target {spch['target']}) — {spch['at']}"
+        label = spch["speech"] + (" case answers" if spch.get("part") == "case answers" else "")
+        title = f"{label} — {spch['words']} words (target {spch['target']}) — {spch['at']}"
         with st.expander(title, expanded=(n == 0)):
             if spch.get("fallback"):
                 st.caption(f"Served by fallback model {spch.get('model')}")
@@ -727,7 +743,7 @@ def render_speech(full: bool) -> None:
                     st.markdown(spch["notes"])
             out = store.SPEECH_DIR / rnd["name"].replace("/", "-") / f"{spch['speech'].replace('/', '-')}_{spch['side']}.docx"
             write_speech_docx(out, spch["speech"], fmt.side_labels[spch["side"]], spch["text"], spch.get("notes"),
-                              word_count=spch["words"], minutes=fmt.speech(spch["speech"]).minutes)
+                              word_count=spch["words"], minutes=spch.get("minutes") or fmt.speech(spch["speech"]).minutes)
             st.download_button("Download as Word", data=out.read_bytes(), file_name=out.name,
                                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                key=f"dl_{spch['speech']}_{spch['at']}")
@@ -740,7 +756,8 @@ def render_read() -> None:
     left, mid, right = st.columns([5, 1.3, 1])
     with left:
         if spch:
-            st.caption(f"**{spch['speech']}** · {fmt.side_labels[spch['side']]} · {spch['words']} words")
+            part = " case answers" if spch.get("part") == "case answers" else ""
+            st.caption(f"**{spch['speech']}{part}** · {fmt.side_labels[spch['side']]} · {spch['words']} words")
     with mid:
         st.button("Labels: " + ("on" if rnd.get("show_labels", True) else "off"), key="read_lbl",
                   on_click=toggle_labels, width="stretch")

@@ -180,12 +180,15 @@ def build_speech_prompt(
     round_context: str = "",
     resolution: str = "",
     judge: str = "",
+    minutes: float | None = None,
+    part_note: str = "",
 ) -> str:
     side_label = fmt.side_labels[side]
     opp_label = fmt.side_labels["neg" if side == "aff" else "aff"]
     order = " -> ".join(fmt.order())
     done = ", ".join(flow.speeches_with_content()) or "(nothing flowed yet)"
-    target = _word_target(speech, wpm)
+    minutes = speech.minutes if minutes is None else minutes
+    target = int(minutes * wpm)
 
     parts = []
     if resolution.strip():
@@ -195,10 +198,12 @@ def build_speech_prompt(
     parts += [
         f"FORMAT: {fmt.label}. Speech order: {order}.",
         f"I am the {side_label}. My opponent is the {opp_label}.",
-        f"SPEECH TO WRITE: {speech.name} ({speech.minutes:g} minutes). "
+        f"SPEECH TO WRITE: {speech.name} ({minutes:.1f} minutes). "
         f"Word target: about {target} words at {wpm} wpm - do not exceed {int(target * 1.1)}.",
         f"Speeches already flowed: {done}.",
     ]
+    if part_note.strip():
+        parts.append(part_note.strip())
     if flow.source == "screenshot":
         parts.append(
             "NOTE: This flow was transcribed from a screenshot, so only the visible sheet is "
@@ -251,6 +256,8 @@ def generate_speech(
     round_context: str = "",
     resolution: str = "",
     judge: str = "",
+    minutes: float | None = None,
+    part_note: str = "",
 ) -> SpeechResult:
     """Write the requested speech. `on_text(chunk)` receives streamed text if given."""
     client = client or make_client()
@@ -260,7 +267,8 @@ def generate_speech(
         raise ValueError(f"{speech_name} belongs to the {fmt.side_labels[speech.side]}, not the {fmt.side_labels[side]}")
 
     prompt = build_speech_prompt(
-        flow, fmt, speech, side, materials_text, wpm, extra_instructions, round_context, resolution, judge
+        flow, fmt, speech, side, materials_text, wpm, extra_instructions, round_context, resolution, judge,
+        minutes, part_note,
     )
 
     with client.beta.messages.stream(
@@ -290,7 +298,7 @@ def generate_speech(
         text=body,
         notes=notes,
         word_count=len(body.split()),
-        word_target=_word_target(speech, wpm),
+        word_target=int((speech.minutes if minutes is None else minutes) * wpm),
         usage={
             "input_tokens": msg.usage.input_tokens,
             "output_tokens": msg.usage.output_tokens,
@@ -440,3 +448,8 @@ def draft_cx_questions(
     _raise_if_refused(msg)
     text = next(b.text for b in msg.content if b.type == "text")
     return [q for q in json.loads(text)["questions"] if q.get("question", "").strip()]
+
+
+NC_ANSWERS_NOTE = """THIS IS ONLY THE SECOND HALF OF MY 1NC. I read my own NC (the Neg case in MATERIALS) word for word first, and that part is already written. Do not write, restate or summarize my NC, and do not give a roadmap of the whole speech.
+Write only the part that answers their 1AC, line by line down their case (their framework first, then each contention in order), the way the 1NC column of the 1AC sheet is flowed. Open with one short transition, such as "Now on to my opponent's case." Cross-apply arguments from my NC by name ("cross-apply my value of justice") instead of repeating them. End with one line that pulls the judge back to my NC.
+The word target above is only for this half."""

@@ -194,7 +194,11 @@ def round_context(rnd: dict) -> str:
     if rnd.get("notes", "").strip():
         parts.append("MY NOTES:\n" + rnd["notes"].strip())
     for sp in rnd.get("speeches", []):
-        parts.append(f"MY {sp['speech']} AS DELIVERED (from earlier this round):\n{sp['text'].strip()}")
+        if sp.get("part") == "case answers":
+            parts.append(f"MY {sp['speech']} (earlier this round): I read my NC from MATERIALS as written, "
+                         f"then delivered these answers to their case:\n{sp['text'].strip()}")
+        else:
+            parts.append(f"MY {sp['speech']} AS DELIVERED (from earlier this round):\n{sp['text'].strip()}")
     return "\n\n".join(parts)
 
 
@@ -406,3 +410,51 @@ def drop_cx_for_own_speech(rnd: dict, side: str) -> bool:
             cx[q_key], cx[for_key] = [], ""
             changed = True
     return changed
+
+
+
+# ---------------------------------------------------------------------------
+# LD 1NC: the debater reads the NC as written; the app writes only the case answers
+# ---------------------------------------------------------------------------
+
+ASSUMED_NC_MINUTES = 4.0     # used when no Neg case is loaded
+MIN_ANSWER_MINUTES = 1.0
+
+
+def is_split_1nc(fmt_key: str, speech: str) -> bool:
+    """In LD the 1NC is the Neg's own case (read as written) plus answers to the 1AC."""
+    return fmt_key == "ld" and speech == "1NC"
+
+
+def nc_answer_minutes(m: dict, wpm: int, total_minutes: float = 7.0) -> tuple[float, float | None]:
+    """(minutes left for answering the 1AC, minutes the NC takes to read, or None if not loaded)."""
+    words = len(case_text_for_side(m, "neg").split())
+    if not words:
+        return total_minutes - ASSUMED_NC_MINUTES, None
+    nc_minutes = words / max(wpm, 1)
+    return max(MIN_ANSWER_MINUTES, total_minutes - nc_minutes), nc_minutes
+
+
+def fmt_minutes(minutes: float) -> str:
+    secs = round(minutes * 60)
+    return f"{secs // 60}:{secs % 60:02d}"
+
+
+
+def flow_for_next_speech(rnd: dict):
+    """The flow as evidence of which speeches were actually given.
+
+    Pre-flow lines are dropped in before the round starts, so they must not count: otherwise, as
+    Neg, the NC pre-flow on the 1NC sheet looks like a 1NC that was already given."""
+    import copy
+
+    auto = rnd.get("auto_preflow") or {}
+    idx, lines = auto.get("sheet"), auto.get("lines") or []
+    if idx is None or idx >= len(rnd["sheets"]):
+        return round_to_flow(rnd)
+    trimmed = copy.deepcopy(rnd)
+    rows = trimmed["sheets"][idx]["rows"]
+    for i, ln in enumerate(lines):
+        if i < len(rows) and rows[i] and rows[i][0].strip() == ln:
+            rows[i][0] = ""
+    return round_to_flow(trimmed)

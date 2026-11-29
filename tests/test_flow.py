@@ -143,3 +143,41 @@ def test_cx_questions_dropped_when_side_switches():
     assert store.drop_cx_for_own_speech(r, "aff")          # the Aff gave the 1AC: drop
     assert r["cx"]["suggested"] == [] and r["cx"]["pending"] == [] and r["cx"]["suggested_for"] == ""
     assert store.is_opponent_speech(r, "aff", "1NC") and not store.is_opponent_speech(r, "aff", "1AR")
+
+
+def test_ld_1nc_writes_only_case_answers():
+    from masterdebater import claude_client as cc, store
+
+    assert store.is_split_1nc("ld", "1NC")
+    assert not store.is_split_1nc("ld", "2NR") and not store.is_split_1nc("policy", "1NC")
+
+    m = store.empty_materials()
+    assert store.nc_answer_minutes(m, 200) == (3.0, None)                 # no NC: assume 4 minutes
+    m["sections"]["neg_case"] = "word " * 800                               # 800 words at 200 wpm = 4:00
+    assert store.nc_answer_minutes(m, 200) == (3.0, 4.0)
+    m["sections"]["neg_case"] = "word " * 1500                              # longer than 7 minutes
+    assert store.nc_answer_minutes(m, 200)[0] == store.MIN_ANSWER_MINUTES
+    assert store.fmt_minutes(2.5) == "2:30"
+
+    r = store.demo_round()
+    f = store.round_to_flow(r)
+    p = cc.build_speech_prompt(f, f.format, f.format.speech("1NC"), "neg", "(m)", 200,
+                               minutes=3.0, part_note=cc.NC_ANSWERS_NOTE)
+    assert "ONLY THE SECOND HALF OF MY 1NC" in p and "about 600 words" in p and "(3.0 minutes)" in p
+    plain = cc.build_speech_prompt(f, f.format, f.format.speech("2NR"), "neg", "(m)", 200)
+    assert "SECOND HALF" not in plain and "about 1200 words" in plain
+
+
+def test_preflow_does_not_count_as_a_given_speech():
+    from masterdebater import store
+    from masterdebater.flow import next_speech
+
+    m = store.empty_materials()
+    m["preflow"]["neg"]["text"] = "NC: justice\nNC C1: harms"
+    r = store.new_round("ld")
+    r["sheets"][0]["rows"][0][0] = "their 1AC framework"
+    assert store.apply_preflow(r, m, "neg")
+    assert next_speech(store.round_to_flow(r), "neg") == "2NR"        # what the old code picked
+    assert next_speech(store.flow_for_next_speech(r), "neg") == "1NC"
+    r["sheets"][0]["rows"][0][1] = "my answer to their framework"     # the 1NC has now been given
+    assert next_speech(store.flow_for_next_speech(r), "neg") == "2NR"

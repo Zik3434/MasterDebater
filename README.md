@@ -43,6 +43,10 @@ Everything happens inside one window with three tabs:
   cross-ex questions are written for that judge, and the coach notes say how the speech was adapted.
   It is cleared when you start a new round.
 
+* **LD 1NC.** You read your NC as written, so **Write my 1NC case answers** writes only the half that
+  answers their 1AC, sized to the time left in the 7 minutes after your NC (worked out from your Neg
+  case's length and your speaking rate).
+
 Supports Lincoln-Douglas, Policy, and Public Forum.
 
 ## Setup (Windows, macOS or Linux)
