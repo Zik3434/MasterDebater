@@ -469,10 +469,14 @@ def collect_cx() -> None:
     a "Show updated" button, and is shown automatically the next time the flow is edited."""
     r = ss["round"]
     cx = r["cx"]
+    if store.drop_cx_for_own_speech(r, side):     # side was switched: old questions no longer apply
+        store.save_round(r)
     snap = cx_job.snapshot()
     if not (snap["running"] or snap["collected"]):
         if snap["round_id"] == r["id"]:
             qs = snap["questions"]
+            if qs and not store.is_opponent_speech(r, side, snap["target"]):
+                qs = None                          # drafted before the side was switched
             if qs:
                 flowing = ss.get("flow_edit_at", 0) > snap["started_at"]
                 if (not cx["suggested"] or cx.get("suggested_for") != snap["target"]

@@ -130,3 +130,16 @@ def test_preflow_insert_keeps_other_columns():
     assert r["sheets"][0]["rows"][0] == ["V: morality", "their answer, typed before the pre-flow existed", "", "", ""]
     assert r["sheets"][0]["rows"][1][0] == "C1: deaths"
     assert len(r["sheets"][0]["rows"]) >= store.DEFAULT_ROWS
+
+
+def test_cx_questions_dropped_when_side_switches():
+    from masterdebater import store
+
+    r = store.new_round("ld")
+    q = [{"question": "Q?", "purpose": "p", "follow_ups": []}]
+    r["cx"].update(suggested=q, suggested_for="1AC", pending=q, pending_for="1AC")
+    assert not store.drop_cx_for_own_speech(r, "neg")      # the Neg questions the 1AC: keep
+    assert r["cx"]["suggested"] == q
+    assert store.drop_cx_for_own_speech(r, "aff")          # the Aff gave the 1AC: drop
+    assert r["cx"]["suggested"] == [] and r["cx"]["pending"] == [] and r["cx"]["suggested_for"] == ""
+    assert store.is_opponent_speech(r, "aff", "1NC") and not store.is_opponent_speech(r, "aff", "1AR")

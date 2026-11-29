@@ -382,3 +382,27 @@ def ensure_room(sheet: dict, minimum: int = 0) -> bool:
         rows.extend([""] * ncols for _ in range(need))
         sheet["rows"] = [list(r) for r in rows]
     return bool(need)
+
+
+
+def is_opponent_speech(rnd: dict, side: str, speech_name: str) -> bool:
+    """True when `speech_name` is a speech the other side gives in this round's format."""
+    fmt = format_by_key(rnd.get("format", "ld"), rnd.get("first_speaker", "pro"))
+    try:
+        return fmt.speech(speech_name).side != side
+    except KeyError:
+        return False
+
+
+def drop_cx_for_own_speech(rnd: dict, side: str) -> bool:
+    """Remove cross-ex questions that were drafted for a speech this side gives itself.
+
+    That happens after the side is switched: questions for "their 1AC" make no sense once the
+    debater is the Aff. Returns True if anything was removed."""
+    cx = rnd["cx"]
+    changed = False
+    for q_key, for_key in (("suggested", "suggested_for"), ("pending", "pending_for")):
+        if cx.get(q_key) and not is_opponent_speech(rnd, side, cx.get(for_key, "")):
+            cx[q_key], cx[for_key] = [], ""
+            changed = True
+    return changed
