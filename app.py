@@ -216,11 +216,7 @@ if focus is None:
 
         st.divider()
         rnd["name"] = st.text_input("Round name", rnd.get("name", ""))
-        rnd["judge"] = st.text_area(
-            "Judge paradigm", rnd.get("judge", ""), height=150,
-            placeholder="Paste the judge's paradigm from Tabroom. Speeches and cross-ex questions are "
-                        "written for this judge. Cleared when you start a new round.",
-        )
+        rnd["judge"] = st.text_area("Judge paradigm", rnd.get("judge", ""), height=150)
         if st.button("New round (clears the flow)", width="stretch"):
             ss["round"] = store.new_round(rnd.get("format", "ld"), rnd.get("first_speaker", "pro"))
             ss["round"]["side"] = side
