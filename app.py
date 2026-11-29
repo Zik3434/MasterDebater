@@ -526,9 +526,7 @@ def cx_engine() -> None:
     status = ""
     if mats.get("cx_auto"):
         target = store.cx_target(r, side)
-        if not target:
-            status = "Cross-ex auto-draft is on. Waiting for their constructive on the flow."
-        else:
+        if target:   # nothing is shown while their constructive is not on the flow yet
             sig = store.cx_signature(r, target)
             if sig != ss.get("cx_seen_sig"):
                 ss["cx_seen_sig"], ss["cx_seen_at"] = sig, time.time()
